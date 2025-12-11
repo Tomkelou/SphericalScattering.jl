@@ -4,7 +4,7 @@
 
 Compute the electric field scattered by a sphere, for an incident uniform field.
 """
-function scatteredfield(sphere::Sphere, excitation::UniformField, quantity::Field; parameter::Parameter=Parameter())
+function scatteredfield(sphere::Sphere, excitation::UniformField, quantity::Field; parameter::Parameter=Parameter(), kwargs...)
 
     F = zeros(fieldType(quantity), size(quantity.locations))
 
@@ -13,7 +13,13 @@ function scatteredfield(sphere::Sphere, excitation::UniformField, quantity::Fiel
 
     # --- compute field in Cartesian representation
     @tasks for ind in eachindex(points)
-        F[ind] = scatteredfield(sphere, excitation, points[ind], quantity; parameter=parameter)
+        if get(kwargs, :mode, nothing) == "Tomke"
+            F[ind] = scatteredfield2(sphere, excitation, points[ind], quantity; parameter=parameter)
+
+        else
+            F[ind] = scatteredfield(sphere, excitation, points[ind], quantity; parameter=parameter)
+
+        end
         next!(p)
     end
     finish!(p)
@@ -22,7 +28,127 @@ function scatteredfield(sphere::Sphere, excitation::UniformField, quantity::Fiel
 end
 
 
+function scatteredfield(
+    sphere::MultiDielectricSphereThinImpedanceLayer,
+    excitation::UniformField,
+    point,
+    quantity::ScalarPotential;
+    parameter::Parameter=Parameter(),
+)
+    E0 = excitation.amplitude
 
+    r = norm(point)
+
+    cosθ = dot(excitation.direction, point) / r
+    numberoflayers = numlayers(sphere)
+    currentlayer = layer(sphere, r)
+    numcoeff = 2 * (numberoflayers - 1)
+
+    coeff = zeros(numcoeff)
+    scattercoeff!(sphere, excitation, coeff)
+
+    if currentlayer == 1
+        # inner sphere
+        ϕinner = coeff[numcoeff] * r * cosθ + E0 * r * cosθ
+        return ϕinner
+    elseif currentlayer == numberoflayers
+        # outside
+        ϕout = (coeff[1] / r^2) * cosθ
+        return ϕout
+    else
+        ϕn = (coeff[currentlayer] * r + coeff[currentlayer + 1] / r^2) * cosθ + E0 * r * cosθ
+        return ϕn
+    end
+
+end
+
+function scattercoeff!(sp::MultiDielectricSphereThinImpedanceLayer, ex::UniformField, coeff)
+    if length(coeff) == 4
+        e1 = ex.embedding.ε
+        e2 = sp.filling[2].ε
+        e3 = sp.filling[1].ε
+        R1 = sp.radii[2]
+        R2 = sp.radii[1]
+        cm1 = sp.thinlayers[2].ε / sp.thicknesses[2]
+        cm2 = sp.thinlayers[1].ε / sp.thicknesses[1]
+        E0 = ex.amplitude
+        Nenner = (
+            2 * e2 * e3 * R1^3 * (cm1 * e2 * R1 + 2 * e1 * (e2 + cm1 * R1)) +
+            cm2 * (2 * e2 + e3) * R1^3 * (cm1 * e2 * R1 + 2 * e1 * (e2 + cm1 * R1)) * R2 -
+            2 * e2 * e3 * (2 * e1 * e2 - cm1 * e1 * R1 + cm1 * e2 * R1) * R2^3 -
+            2 * cm2 * (e2 - e3) * (2 * e1 * e2 - cm1 * e1 * R1 + cm1 * e2 * R1) * R2^4
+        )
+
+        coeff[1] =
+            (
+                E0 *
+                R1^3 *
+                (
+                    -2 * e2 * e3 * R1^3 * (e1 * e2 + cm1 * (e1 - e2) * R1) +
+                    cm2 * (2 * e2 + e3) * R1^3 * (cm1 * e2 * R1 - e1 * (e2 + cm1 * R1)) * R2 +
+                    e2 * e3 * (2 * e1 * e2 - cm1 * (e1 + 2 * e2) * R1) * R2^3 +
+                    cm2 * (e2 - e3) * (2 * e1 * e2 - cm1 * (e1 + 2 * e2) * R1) * R2^4
+                )
+            ) / Nenner
+        #coeff[2] = -(E0 * R1^3 * (cm1 * R1 + 2 * ε1 * (1 - ε1 + cm1 * R1)) * (cm2 * ε3 * R2 + 2 * ε2 * (ε3 + cm2 * R2))) / Nenner
+        coeff[2] = -((3 * cm1 * E0 * e1 * R1^4 * (cm2 * e3 * R2 + 2 * e2 * (e3 + cm2 * R2))) / Nenner)
+        coeff[3] = -(3 * cm1 * E0 * e1 * R1^4 * R2^3 * (e2 * e3 + cm2 * (e2 - e3) * R2)) / Nenner
+        coeff[4] - (9 * cm1 * cm2 * E0 * e1 * e2 * R1^4 * R2) / Nenner
+
+    end
+
+
+end
+
+
+
+function scatteredfield2(
+    sphere::LayeredSphere, excitation::UniformField, point, quantity::ScalarPotential; parameter::Parameter=Parameter()
+)
+    E0 = excitation.amplitude
+
+    r = norm(point)
+
+    cosθ = dot(excitation.direction, point) / r
+
+    R1 = sphere.radii[2]
+    R2 = sphere.radii[1]
+
+    A, B, C, D = scatterCoeff2(sphere, excitation)
+    if r >= R1
+        ϕ1 = (A / r^2) * cosθ
+        return ϕ1
+    elseif r >= R2 && r < R1
+        ϕ2 = (B * r + C / r^2) * cosθ + E0 * r * cosθ
+        return ϕ2
+    else
+        ϕ3 = D * r * cosθ + E0 * r * cosθ
+        return ϕ3
+    end
+end
+
+function scatterCoeff2(sp::LayeredSphere, ex::UniformField)
+    ε1 = ex.embedding.ε
+    ε2 = sp.filling[2].ε
+    ε3 = sp.filling[1].ε
+    R1 = sp.radii[2]
+    R2 = sp.radii[1]
+
+    E0 = ex.amplitude
+
+    Nenner = (2 * ε1 + ε2) * (2 * ε2 + ε3) * R1^3 + 2 * (ε1 - ε2) * (ε2 - ε3) * R2^3
+
+    A = -(E0 * (ε1 - ε2) * ((2 * ε2) + ε3) * R1^6 + E0 * (ε1 + 2 * ε2) * (ε2 - ε3) * R1^3 * R2^3) / Nenner
+
+    B = -(3 * E0 * ε1 * (2 * ε2 + ε3) * R1^3) / Nenner
+
+    C = (3 * E0 * ε1 * (-ε2 + ε3) * R1^3 * R2^3) / (Nenner)
+
+    D = -(9 * E0 * ε1 * ε2 * R1^3) / Nenner
+
+    return A, B, C, D
+
+end
 """
     scatteredfield(sphere::DielectricSphere, excitation::UniformField, point, quantity::ElectricField; parameter::Parameter=Parameter())
 
@@ -88,6 +214,45 @@ We assume an an incident uniform field with polarization in the given direction.
 
 The point and the returned field are in Cartesian coordinates.
 """
+
+function scatteredfield2(
+    sphere::DielectricSphereThinImpedanceLayer,
+    excitation::UniformField,
+    point,
+    quaintity::ElectricField;
+    parameter::Parameter=Parameter(),
+)
+    E0 = excitation.amplitude
+    R = sphere.radius
+    r = norm(point)
+
+    A, B = scatterCoeff2(sphere, excitation)
+
+
+    # point and excitation.direction are given in cartesian coordinates
+    cosθ = dot(excitation.direction, point) / r
+    #sinθ = sqrt(1 - cosθ^2)
+    sinθ = norm(cross(excitation.direction, point)) / r
+
+    # convert point to Spherical coordinates
+
+    point = cart2sph(point)
+
+    if r < R
+        E = SVector(-(E0 + B) * cosθ, (E0 + B) * sinθ, 0.0)
+        Erot = rotate(excitation, [E]; inverse=false)[1] # rotate the E Field in relation to the excitation.dircetion
+        E_cart = convertSpherical2Cartesian(Erot, point) # convert the E field vector to spherical coorrdinates 
+
+        return E_cart
+
+    end
+    E = SVector(2 * (A / r^3) * cosθ, (A / r^3) * sinθ, 0.0)
+    Erot = rotate(excitation, [E]; inverse=false)[1]
+    E_cart = convertSpherical2Cartesian(Erot, point) # convert the E field vector to spherical coorrdinates 
+    return E_cart
+end
+
+
 function scatteredfield(
     sphere::DielectricSphereThinImpedanceLayer,
     excitation::UniformField,
@@ -178,6 +343,7 @@ end
 
 
 
+
 """
     scatteredfield(sphere::DielectricSphereThinImpedanceLayer, excitation::UniformField, point, quantity::ScalarPotential; parameter::Parameter=Parameter())
 
@@ -194,21 +360,123 @@ function scatteredfield(
     parameter::Parameter=Parameter(),
 )
 
+
+
     cosθ = dot(excitation.direction, point) / norm(point)
+
     r = norm(point)
+
+
 
     R = sphere.radius
 
+
+
     E₀ = excitation.amplitude
+
     A, K = scatterCoeff(sphere, excitation)
 
+
+
     if r >= R
+
         return (+A / r^2) * cosθ # Jones 1995, (C.1a)
+
     else
+        #println((E₀ - K) * r * cosθ)
+        #println((-K) * r * cosθ)
+        #return ((E₀ - K) * r * cosθ)
         return ((E₀ - K) * r * cosθ)
+
     end
+
 end
 
+
+function scatteredfield2(
+    sphere::DielectricSphereThinImpedanceLayer,
+    excitation::UniformField,
+    point,
+    quantify::ScalarPotential;
+    parameter::Parameter=Parameter(),
+)
+    # Definiere Parameter
+    # definiere r und R und cos \theta (angle between the direction fo the incident field and the point direction)
+
+    R = sphere.radius
+
+    r = norm(point)
+
+    # point and excitation.direction are in cartesian coordinates
+    cosθ = dot(excitation.direction, point) / r
+
+
+    E0 = excitation.amplitude
+
+    # Definiere die Coeffizienten
+
+    A, B = scatterCoeff2(sphere, excitation)
+
+    if r < R
+
+        #ϕ2 = B * r * cosθ
+        ϕ2 = (E0 + B) * r * cosθ
+
+        return ϕ2
+
+    end
+
+    #ϕ1 = -E0 * r * cosθ + (A / r^2) * cosθ
+
+    ϕ1 = (A / r^2) * cosθ
+
+    return ϕ1
+
+end
+
+
+
+
+function scatterCoeff2(sp::DielectricSphereThinImpedanceLayer, ex::UniformField)
+
+    # definition of parameters like in 'Jones'
+
+    # assumption ε_{complex}= ε-j(σ/ω)
+
+    # parameter of the thin layer (cr)
+
+    εm = sp.thinlayer.ε / sp.thickness
+    εn = sp.thinlayer.ε
+    Δ = sp.thickness
+
+    # dielectric parameter inside the sphere
+
+    ε2 = sp.filling.ε
+
+    # dielectric parameter autside the sphere
+
+    ε1 = ex.embedding.ε
+
+    # Radius of the sphere
+
+    R = sp.radius
+
+    # amplitude of the incident field
+
+    E0 = ex.amplitude
+
+    εx = (εm * R * ε2) / (εm * R + ε2) # effective value
+
+    #A = E0 * R^3 * (εx - ε1) / (εx + 2*ε1)
+    A = E0 * R^3 * (R * ε2 * εn - εn * ε1 * R - Δ * ε1 * ε2) / (εn * R * ε2 + 2 * ε1 * εn * R + 2 * ε1 * ε2 * Δ)
+
+    B = -(ε1 / ε2) * ((2 * A) / R^3 + E0)
+    B = -E0 * (3 * εn * R * ε1) / (εn * R * ε2 + 2 * ε1 * εn * R + 2 * ε1 * ε2 * Δ)
+
+
+    return A, B
+
+end
 
 
 """
@@ -216,21 +484,32 @@ end
 
 Compute the expansion coefficients for the thin impedance layer case and a uniform static field excitation.
 """
+
+
+
 function scatterCoeff(sp::DielectricSphereThinImpedanceLayer, ex::UniformField)
+
     R = sp.radius
+
     Δ = sp.thickness
+
     εₘ = sp.thinlayer.ε
+
     εₑ = ex.embedding.ε
+
     εᵢ = sp.filling.ε
+
     E₀ = ex.amplitude
 
-    A = E₀ * R^3 * (-R * εₑ * εₘ + R * εᵢ * εₘ - Δ * εₑ * εᵢ) / (2R * εₑ * εₘ + R * εᵢ * εₘ + 2Δ * εₑ * εᵢ)
-    K = 3E₀ * R * εₑ * εₘ / (2 * R * εₘ * εₑ + R * εᵢ * εₘ + 2Δ * εₑ * εᵢ)
+    A = E₀ * R^3 * (-R * εₑ * εₘ + R * εᵢ * εₘ - Δ * εₑ * εᵢ) / (2 * R * εₑ * εₘ + R * εᵢ * εₘ + 2 * Δ * εₑ * εᵢ)
+
+    K = 3E₀ * R * εₑ * εₘ / (2 * R * εₘ * εₑ + R * εᵢ * εₘ + 2 * Δ * εₑ * εᵢ)
+
+
 
     return A, K
+
 end
-
-
 
 """
     scatteredfield(sphere::PECSphere, excitation::UniformField, point, quantity::ElectricField; parameter::Parameter=Parameter())

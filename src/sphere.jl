@@ -36,9 +36,8 @@ end
 
 Constructor for the dielectric sphere.
 """
-DielectricSphere(; radius=error("missing argument `radius`"), filling=error("missing argument `filling`")) = DielectricSphere(
-    radius, filling
-)
+DielectricSphere(; radius=error("missing argument `radius`"), filling=error("missing argument `filling`")) =
+    DielectricSphere(radius, filling)
 
 
 
@@ -72,9 +71,12 @@ For details, see for example T. B. Jones, Ed., “Models for layered spherical p
 in Electromechanics of Particles, Cambridge: Cambridge University Press, 1995, 
 pp. 227–235. doi: 10.1017/CBO9780511574498.012.
 """
-DielectricSphereThinImpedanceLayer(; radius=error("missing argument `radius`"), thickness=error("missing argument `thickness` of the coating"), thinlayer=error("missing argument `thinlayer`"), filling=error("missing argument `filling`")) = DielectricSphereThinImpedanceLayer(
-    radius, thickness, thinlayer, filling
-)
+DielectricSphereThinImpedanceLayer(;
+    radius=error("missing argument `radius`"),
+    thickness=error("missing argument `thickness` of the coating"),
+    thinlayer=error("missing argument `thinlayer`"),
+    filling=error("missing argument `filling`"),
+) = DielectricSphereThinImpedanceLayer(radius, thickness, thinlayer, filling)
 
 
 
@@ -91,6 +93,35 @@ Constructor for the PEC sphere.
 """
 PECSphere(; radius=error("missing argument `radius`")) = PECSphere(radius)
 
+struct MultiDielectricSphereThinImpedanceLayer{N,R,C} <: Sphere
+    radii::SVector{N,R}
+    thicknesses::SVector{N,R}
+    thinlayers::SVector{N,Medium{C}}
+    filling::SVector{N,Medium{C}}
+end
+function MultiDielectricSphereThinImpedanceLayer(r::R1, d::R2, thinlayers::Medium{C1}, filling::Medium{C2}) where {R1,R2,C1,C2}
+
+    R = promote_type(R1, R2)
+    C = promote_type(C1, C2)
+
+    MultiDielectricSphereThinImpedanceLayer(R(r), R(d), Medium{C}(thinlayers), Medium{C}(filling))
+end
+"""
+    MultiDielectricSphereThinImpedanceLayer( 
+        radii   = error("Missing argument `radii`"), 
+        filling = error("`missing argument `filling`")
+        thinlayers = error("`missing argument `thinlayers`")
+        thicknesses = error("`missing argument `thicknesses`")
+    )
+
+Constructor for the layered dielectric sphere.
+"""
+MultiDielectricSphereThinImpedanceLayer(;
+    radii=error("Missing argument `radii`"),
+    filling=error("`missing argument `filling`"),
+    thinlayers=error("`missing argument `thinlayers`"),
+    thicknesses=error("`missing argument `thicknesses`"),
+) = MultiDielectricSphereThinImpedanceLayer(radii, thicknesses, thinlayers, filling)
 
 
 struct LayeredSphere{N,R,C} <: Sphere
@@ -157,7 +188,7 @@ function numlayers(sp::Sphere)
     return 2
 end
 
-function numlayers(sp::Union{LayeredSphere,LayeredSpherePEC})
+function numlayers(sp::Union{LayeredSphere,LayeredSpherePEC,MultiDielectricSphereThinImpedanceLayer})
     return length(sp.radii) + 1
 end
 
@@ -187,7 +218,7 @@ end
 
 Returns the index of the layer, `r` is located, where `1` denotes the inner most layer. 
 """
-function layer(sp::Union{LayeredSphere,LayeredSpherePEC}, r)
+function layer(sp::Union{LayeredSphere,LayeredSpherePEC,MultiDielectricSphereThinImpedanceLayer}, r)
     # Using Jin's numbering from the multi-layered cartesian
     # in anticipation. For PEC and dielectric sphere;
     # 1 = interior, 2 = exterior

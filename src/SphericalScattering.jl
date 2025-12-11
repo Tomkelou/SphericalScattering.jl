@@ -43,7 +43,7 @@ export HertzianDipole, FitzgeraldDipole
 export planeWave
 export SphericalMode, SphericalModeTE, SphericalModeTM
 export PECSphere, DielectricSphere, LayeredSphere, LayeredSpherePEC
-export DielectricSphereThinImpedanceLayer
+export DielectricSphereThinImpedanceLayer, MultiDielectricSphereThinImpedanceLayer
 export field, scatteredfield
 export rcs
 export sphericalGridPoints, phiCutPoints, thetaCutPoints
