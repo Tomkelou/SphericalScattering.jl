@@ -42,9 +42,15 @@ function scatteredfield(
     cosθ = dot(excitation.direction, point) / r
     numberoflayers = numlayers(sphere)
     currentlayer = layer(sphere, r)
+
+
     numcoeff = 2 * (numberoflayers - 1)
 
-    coeff = zeros(numcoeff)
+    # allocate coefficient array with a complex element type to avoid
+    # inexact conversion when media parameters are complex
+    Tcoeff = promote_type(typeof(excitation.amplitude), ComplexF64)
+    coeff = zeros(Tcoeff, numcoeff)
+
     scattercoeff!(sphere, excitation, coeff)
 
     if currentlayer == 1
@@ -56,12 +62,13 @@ function scatteredfield(
         ϕout = (coeff[1] / r^2) * cosθ
         return ϕout
     else
-        ϕn = (coeff[currentlayer] * r + coeff[currentlayer + 1] / r^2) * cosθ + E0 * r * cosθ
+        n = numberoflayers - currentlayer
+        i = Int(0.5 * n * (n + 1))
+        ϕn = (coeff[i + 1] * r + coeff[i + 2] / r^2) * cosθ + E0 * r * cosθ
         return ϕn
     end
 
 end
-
 function scattercoeff!(sp::MultiDielectricSphereThinImpedanceLayer, ex::UniformField, coeff)
     if length(coeff) == 4
         e1 = ex.embedding.ε
@@ -100,6 +107,388 @@ function scattercoeff!(sp::MultiDielectricSphereThinImpedanceLayer, ex::UniformF
 
 end
 
+
+
+
+
+function scatteredfield(
+    sphere::DoubleShellWallsphere, excitation::UniformField, point, quantity::ScalarPotential; parameter::Parameter=Parameter()
+)
+    E0 = excitation.amplitude
+
+    r = norm(point)
+
+    cosθ = dot(excitation.direction, point) / r
+    numberoflayers = numlayers(sphere)
+    currentlayer = layer(sphere, r)
+    @show numberoflayers
+    @show currentlayer
+
+    numcoeff = 2 * (numberoflayers - 1)
+
+    # allocate coefficient array with a complex element type to avoid
+    # inexact conversion when media parameters are complex
+    Tcoeff = promote_type(typeof(excitation.amplitude), ComplexF64)
+    coeff = zeros(Tcoeff, numcoeff)
+
+    scattercoeff!(sphere, excitation, coeff)
+
+    if currentlayer == 1
+        # inner sphere
+
+        ϕinner = coeff[numcoeff] * r * cosθ + E0 * r * cosθ
+        return ϕinner
+    elseif currentlayer == numberoflayers
+
+        # outside
+        ϕout = (coeff[1] / r^2) * cosθ
+        return ϕout
+    else
+        n = numberoflayers - currentlayer
+        i = Int(0.5 * n * (n + 1))
+        ϕn = (coeff[i + 1] * r + coeff[i + 2] / r^2) * cosθ + E0 * r * cosθ
+        return ϕn
+    end
+
+end
+
+function scattercoeff!(sp::DoubleShellWallsphere, ex::UniformField, coeff)
+    if length(coeff) == 6
+
+        e1 = ex.embedding.ε
+        e2 = sp.filling[3].ε
+        e3 = sp.filling[2].ε
+        e4 = sp.filling[1].ε
+
+        R1 = sp.radii[3]
+        R2 = sp.radii[2]
+        R3 = sp.radii[1]
+        cm3 = sp.thinlayers[2].ε / sp.thicknesses[2]
+        cm2 = sp.thinlayers[1].ε / sp.thicknesses[1]
+        d3 = sp.thicknesses[2]
+        d2 = sp.thicknesses[1]
+
+        E0 = ex.amplitude
+        den =
+            2 *
+            e1 *
+            (
+                e2 *
+                (2 * R1^3 + R2^3) *
+                (
+                    2 * e3 * e4 * R2^3 * (e3 + cm2 * R2) +
+                    cm3 * (2 * e3 + e4) * R2^3 * (e3 + cm2 * R2) * R3 +
+                    e3 * e4 * (-2 * e3 + cm2 * R2) * R3^3 +
+                    cm3 * (e3 - e4) * (-2 * e3 + cm2 * R2) * R3^4
+                ) + cm2 * e3 * R2 * (R1^3 - R2^3) * (2 * e3 * (e4 + cm3 * R3) * (R2^3 - R3^3) + cm3 * e4 * R3 * (R2^3 + 2 * R3^3))
+            ) +
+            e2 * (
+                2 *
+                e2 *
+                (R1^3 - R2^3) *
+                (
+                    2 * e3 * e4 * R2^3 * (e3 + cm2 * R2) +
+                    cm3 * (2 * e3 + e4) * R2^3 * (e3 + cm2 * R2) * R3 +
+                    e3 * e4 * (-2 * e3 + cm2 * R2) * R3^3 +
+                    cm3 * (e3 - e4) * (-2 * e3 + cm2 * R2) * R3^4
+                ) + cm2 * e3 * R2 * (R1^3 + 2 * R2^3) * (2 * e3 * (e4 + cm3 * R3) * (R2^3 - R3^3) + cm3 * e4 * R3 * (R2^3 + 2 * R3^3))
+            )
+        coeff[1] =
+            -(
+                E0 *
+                R1^3 *
+                (
+                    e1 * (
+                        e2 *
+                        (2 * R1^3 + R2^3) *
+                        (
+                            2 * e3 * e4 * R2^3 * (e3 + cm2 * R2) +
+                            cm3 * (2 * e3 + e4) * R2^3 * (e3 + cm2 * R2) * R3 +
+                            e3 * e4 * (-2 * e3 + cm2 * R2) * R3^3 +
+                            cm3 * (e3 - e4) * (-2 * e3 + cm2 * R2) * R3^4
+                        ) +
+                        cm2 * e3 * R2 * (R1^3 - R2^3) * (2 * e3 * (e4 + cm3 * R3) * (R2^3 - R3^3) + cm3 * e4 * R3 * (R2^3 + 2 * R3^3))
+                    ) -
+                    e2 * (
+                        2 *
+                        e2 *
+                        (R1^3 - R2^3) *
+                        (
+                            2 * e3 * e4 * R2^3 * (e3 + cm2 * R2) +
+                            cm3 * (2 * e3 + e4) * R2^3 * (e3 + cm2 * R2) * R3 +
+                            e3 * e4 * (-2 * e3 + cm2 * R2) * R3^3 +
+                            cm3 * (e3 - e4) * (-2 * e3 + cm2 * R2) * R3^4
+                        ) +
+                        cm2 *
+                        e3 *
+                        R2 *
+                        (R1^3 + 2 * R2^3) *
+                        (2 * e3 * (e4 + cm3 * R3) * (R2^3 - R3^3) + cm3 * e4 * R3 * (R2^3 + 2 * R3^3))
+                    )
+                )
+            ) / den
+        coeff[1] =
+            -(
+                E0 *
+                R1^3 *
+                (
+                    e1 * (
+                        e2 *
+                        (2 * R1^3 + R2^3) *
+                        (
+                            2 * e3 * e4 * R2^3 * (e3 + cm2 * R2) +
+                            cm3 * (2 * e3 + e4) * R2^3 * (e3 + cm2 * R2) * R3 +
+                            e3 * e4 * (-2 * e3 + cm2 * R2) * R3^3 +
+                            cm3 * (e3 - e4) * (-2 * e3 + cm2 * R2) * R3^4
+                        ) +
+                        cm2 * e3 * R2 * (R1^3 - R2^3) * (2 * e3 * (e4 + cm3 * R3) * (R2^3 - R3^3) + cm3 * e4 * R3 * (R2^3 + 2 * R3^3))
+                    ) -
+                    e2 * (
+                        2 *
+                        e2 *
+                        (R1^3 - R2^3) *
+                        (
+                            2 * e3 * e4 * R2^3 * (e3 + cm2 * R2) +
+                            cm3 * (2 * e3 + e4) * R2^3 * (e3 + cm2 * R2) * R3 +
+                            e3 * e4 * (-2 * e3 + cm2 * R2) * R3^3 +
+                            cm3 * (e3 - e4) * (-2 * e3 + cm2 * R2) * R3^4
+                        ) +
+                        cm2 *
+                        e3 *
+                        R2 *
+                        (R1^3 + 2 * R2^3) *
+                        (2 * e3 * (e4 + cm3 * R3) * (R2^3 - R3^3) + cm3 * e4 * R3 * (R2^3 + 2 * R3^3))
+                    )
+                )
+            ) / (
+                2 *
+                e1 *
+                (
+                    e2 *
+                    (2 * R1^3 + R2^3) *
+                    (
+                        2 * e3 * e4 * R2^3 * (e3 + cm2 * R2) +
+                        cm3 * (2 * e3 + e4) * R2^3 * (e3 + cm2 * R2) * R3 +
+                        e3 * e4 * (-2 * e3 + cm2 * R2) * R3^3 +
+                        cm3 * (e3 - e4) * (-2 * e3 + cm2 * R2) * R3^4
+                    ) + cm2 * e3 * R2 * (R1^3 - R2^3) * (2 * e3 * (e4 + cm3 * R3) * (R2^3 - R3^3) + cm3 * e4 * R3 * (R2^3 + 2 * R3^3))
+                ) +
+                e2 * (
+                    2 *
+                    e2 *
+                    (R1^3 - R2^3) *
+                    (
+                        2 * e3 * e4 * R2^3 * (e3 + cm2 * R2) +
+                        cm3 * (2 * e3 + e4) * R2^3 * (e3 + cm2 * R2) * R3 +
+                        e3 * e4 * (-2 * e3 + cm2 * R2) * R3^3 +
+                        cm3 * (e3 - e4) * (-2 * e3 + cm2 * R2) * R3^4
+                    ) +
+                    cm2 * e3 * R2 * (R1^3 + 2 * R2^3) * (2 * e3 * (e4 + cm3 * R3) * (R2^3 - R3^3) + cm3 * e4 * R3 * (R2^3 + 2 * R3^3))
+                )
+            )
+
+
+        coeff[2] =
+            -(
+                3 *
+                E0 *
+                e1 *
+                R1^3 *
+                (
+                    2 * e3 * e4 * R2^3 * (cm2 * e3 * R2 + 2 * e2 * (e3 + cm2 * R2)) +
+                    cm3 * (2 * e3 + e4) * R2^3 * (cm2 * e3 * R2 + 2 * e2 * (e3 + cm2 * R2)) * R3 -
+                    2 * e3 * e4 * (2 * e2 * e3 - cm2 * e2 * R2 + cm2 * e3 * R2) * R3^3 -
+                    2 * cm3 * (e3 - e4) * (2 * e2 * e3 - cm2 * e2 * R2 + cm2 * e3 * R2) * R3^4
+                )
+            ) / den
+
+        coeff[2] =
+            -(
+                3 *
+                E0 *
+                e1 *
+                R1^3 *
+                (
+                    2 * e3 * e4 * R2^3 * (cm2 * e3 * R2 + 2 * e2 * (e3 + cm2 * R2)) +
+                    cm3 * (2 * e3 + e4) * R2^3 * (cm2 * e3 * R2 + 2 * e2 * (e3 + cm2 * R2)) * R3 -
+                    2 * e3 * e4 * (2 * e2 * e3 - cm2 * e2 * R2 + cm2 * e3 * R2) * R3^3 -
+                    2 * cm3 * (e3 - e4) * (2 * e2 * e3 - cm2 * e2 * R2 + cm2 * e3 * R2) * R3^4
+                )
+            ) / (
+                2 *
+                e1 *
+                (
+                    e2 *
+                    (2 * R1^3 + R2^3) *
+                    (
+                        2 * e3 * e4 * R2^3 * (e3 + cm2 * R2) +
+                        cm3 * (2 * e3 + e4) * R2^3 * (e3 + cm2 * R2) * R3 +
+                        e3 * e4 * (-2 * e3 + cm2 * R2) * R3^3 +
+                        cm3 * (e3 - e4) * (-2 * e3 + cm2 * R2) * R3^4
+                    ) + cm2 * e3 * R2 * (R1^3 - R2^3) * (2 * e3 * (e4 + cm3 * R3) * (R2^3 - R3^3) + cm3 * e4 * R3 * (R2^3 + 2 * R3^3))
+                ) +
+                e2 * (
+                    2 *
+                    e2 *
+                    (R1^3 - R2^3) *
+                    (
+                        2 * e3 * e4 * R2^3 * (e3 + cm2 * R2) +
+                        cm3 * (2 * e3 + e4) * R2^3 * (e3 + cm2 * R2) * R3 +
+                        e3 * e4 * (-2 * e3 + cm2 * R2) * R3^3 +
+                        cm3 * (e3 - e4) * (-2 * e3 + cm2 * R2) * R3^4
+                    ) +
+                    cm2 * e3 * R2 * (R1^3 + 2 * R2^3) * (2 * e3 * (e4 + cm3 * R3) * (R2^3 - R3^3) + cm3 * e4 * R3 * (R2^3 + 2 * R3^3))
+                )
+            )
+
+        coeff[3] =
+            -(
+                3 *
+                E0 *
+                e1 *
+                R1^3 *
+                R2^3 *
+                (
+                    2 * e3 * e4 * R2^3 * (e2 * e3 + cm2 * (e2 - e3) * R2) +
+                    cm3 * (2 * e3 + e4) * R2^3 * (e2 * e3 + cm2 * (e2 - e3) * R2) * R3 +
+                    e3 * e4 * (-2 * e2 * e3 + cm2 * (e2 + 2 * e3) * R2) * R3^3 +
+                    cm3 * (e3 - e4) * (-2 * e2 * e3 + cm2 * (e2 + 2 * e3) * R2) * R3^4
+                )
+            ) / den
+
+        coeff[3] =
+            -(
+                3 *
+                E0 *
+                e1 *
+                R1^3 *
+                R2^3 *
+                (
+                    2 * e3 * e4 * R2^3 * (e2 * e3 + cm2 * (e2 - e3) * R2) +
+                    cm3 * (2 * e3 + e4) * R2^3 * (e2 * e3 + cm2 * (e2 - e3) * R2) * R3 +
+                    e3 * e4 * (-2 * e2 * e3 + cm2 * (e2 + 2 * e3) * R2) * R3^3 +
+                    cm3 * (e3 - e4) * (-2 * e2 * e3 + cm2 * (e2 + 2 * e3) * R2) * R3^4
+                )
+            ) / (
+                2 *
+                e1 *
+                (
+                    e2 *
+                    (2 * R1^3 + R2^3) *
+                    (
+                        2 * e3 * e4 * R2^3 * (e3 + cm2 * R2) +
+                        cm3 * (2 * e3 + e4) * R2^3 * (e3 + cm2 * R2) * R3 +
+                        e3 * e4 * (-2 * e3 + cm2 * R2) * R3^3 +
+                        cm3 * (e3 - e4) * (-2 * e3 + cm2 * R2) * R3^4
+                    ) + cm2 * e3 * R2 * (R1^3 - R2^3) * (2 * e3 * (e4 + cm3 * R3) * (R2^3 - R3^3) + cm3 * e4 * R3 * (R2^3 + 2 * R3^3))
+                ) +
+                e2 * (
+                    2 *
+                    e2 *
+                    (R1^3 - R2^3) *
+                    (
+                        2 * e3 * e4 * R2^3 * (e3 + cm2 * R2) +
+                        cm3 * (2 * e3 + e4) * R2^3 * (e3 + cm2 * R2) * R3 +
+                        e3 * e4 * (-2 * e3 + cm2 * R2) * R3^3 +
+                        cm3 * (e3 - e4) * (-2 * e3 + cm2 * R2) * R3^4
+                    ) +
+                    cm2 * e3 * R2 * (R1^3 + 2 * R2^3) * (2 * e3 * (e4 + cm3 * R3) * (R2^3 - R3^3) + cm3 * e4 * R3 * (R2^3 + 2 * R3^3))
+                )
+            )
+        coeff[4] =
+            -(9 * cm2 * E0 * e1 * e2 * R1^3 * R2^4 * (cm3 * e4 * R3 + 2 * e3 * (e4 + cm3 * R3))) / (
+                2 *
+                e1 *
+                (
+                    e2 *
+                    (2 * R1^3 + R2^3) *
+                    (
+                        2 * e3 * e4 * R2^3 * (e3 + cm2 * R2) +
+                        cm3 * (2 * e3 + e4) * R2^3 * (e3 + cm2 * R2) * R3 +
+                        e3 * e4 * (-2 * e3 + cm2 * R2) * R3^3 +
+                        cm3 * (e3 - e4) * (-2 * e3 + cm2 * R2) * R3^4
+                    ) + cm2 * e3 * R2 * (R1^3 - R2^3) * (2 * e3 * (e4 + cm3 * R3) * (R2^3 - R3^3) + cm3 * e4 * R3 * (R2^3 + 2 * R3^3))
+                ) +
+                e2 * (
+                    2 *
+                    e2 *
+                    (R1^3 - R2^3) *
+                    (
+                        2 * e3 * e4 * R2^3 * (e3 + cm2 * R2) +
+                        cm3 * (2 * e3 + e4) * R2^3 * (e3 + cm2 * R2) * R3 +
+                        e3 * e4 * (-2 * e3 + cm2 * R2) * R3^3 +
+                        cm3 * (e3 - e4) * (-2 * e3 + cm2 * R2) * R3^4
+                    ) +
+                    cm2 * e3 * R2 * (R1^3 + 2 * R2^3) * (2 * e3 * (e4 + cm3 * R3) * (R2^3 - R3^3) + cm3 * e4 * R3 * (R2^3 + 2 * R3^3))
+                )
+            )
+
+
+
+        #coeff[4] = -(9 * cm2 * E0 * e1 * e2 * R1^3 * R2^4 * (cm3 * e4 * R3 + 2 * e3 * (e4 + cm3 * R3))) / den
+
+        #coeff[5] = -(9 * cm2 * E0 * e1 * e2 * R1^3 * R2^4 * R3^3 * (-cm3 * e4 * R3 + e3 * (e4 + cm3 * R3))) / den #
+        coeff[5] =
+            -(9 * cm2 * E0 * e1 * e2 * R1^3 * R2^4 * R3^3 * (-cm3 * e4 * R3 + e3 * (e4 + cm3 * R3))) / (
+                2 *
+                e1 *
+                (
+                    e2 *
+                    (2 * R1^3 + R2^3) *
+                    (
+                        2 * e3 * e4 * R2^3 * (e3 + cm2 * R2) +
+                        cm3 * (2 * e3 + e4) * R2^3 * (e3 + cm2 * R2) * R3 +
+                        e3 * e4 * (-2 * e3 + cm2 * R2) * R3^3 +
+                        cm3 * (e3 - e4) * (-2 * e3 + cm2 * R2) * R3^4
+                    ) + cm2 * e3 * R2 * (R1^3 - R2^3) * (2 * e3 * (e4 + cm3 * R3) * (R2^3 - R3^3) + cm3 * e4 * R3 * (R2^3 + 2 * R3^3))
+                ) +
+                e2 * (
+                    2 *
+                    e2 *
+                    (R1^3 - R2^3) *
+                    (
+                        2 * e3 * e4 * R2^3 * (e3 + cm2 * R2) +
+                        cm3 * (2 * e3 + e4) * R2^3 * (e3 + cm2 * R2) * R3 +
+                        e3 * e4 * (-2 * e3 + cm2 * R2) * R3^3 +
+                        cm3 * (e3 - e4) * (-2 * e3 + cm2 * R2) * R3^4
+                    ) +
+                    cm2 * e3 * R2 * (R1^3 + 2 * R2^3) * (2 * e3 * (e4 + cm3 * R3) * (R2^3 - R3^3) + cm3 * e4 * R3 * (R2^3 + 2 * R3^3))
+                )
+            )
+
+        coeff[6] =
+            (27 * cm2 * cm3 * E0 * e1 * e2^2 * e3 * R1^3 * R2^4 * R3) / (
+                3 *
+                cm3 *
+                e4 *
+                R2^3 *
+                (
+                    (
+                        3 * cm2 * e2 * (2 * e1 + e2) * e3 * R1^3 * R2 +
+                        2 * e2 * ((2 * e1 + e2) * R1^3 + (e1 - e2) * R2^3) * (-cm2 * e3 * R2 + e2 * (e3 + cm2 * R2))
+                    ) * R3 +
+                    2 * (
+                        R2^3 * (
+                            3 * cm2 * e2 * (2 * e1 + e2) * e3 * R1^3 * R2 +
+                            2 * e2 * ((2 * e1 + e2) * R1^3 + (e1 - e2) * R2^3) * (-cm2 * e3 * R2 + e2 * (e3 + cm2 * R2))
+                        ) +
+                        (
+                            -3 * cm2 * e2 * (2 * e1 + e2) * e3 * R1^3 * R2 +
+                            e2 * (-2 * e2 * e3 + cm2 * (e2 + 2 * e3) * R2) * ((2 * e1 + e2) * R1^3 + (e1 - e2) * R2^3)
+                        ) * R3^3
+                    )
+                ) *
+                (-cm3 * e4 * R3 + e3 * (e4 + cm3 * R3))
+            )
+
+
+
+    else
+        println("humbug")
+    end
+
+
+end
 
 
 function scatteredfield2(
@@ -167,7 +556,7 @@ function scatteredfield(
     R = sphere.radius
     r = norm(point)
 
-    if r <= R # inside the sphere 
+    if r <= R # inside the sphere
         return (3 * ε0 / (ε1 + 2 * ε0) - 1) * E0 # Sihvola&Lindell 1988, gradient of (9) minus the incident part
     end
 
@@ -196,7 +585,7 @@ function scatteredfield(
     R = sphere.radius
     r = norm(point)
 
-    if r <= R # inside the sphere 
+    if r <= R # inside the sphere
         return (3 * ε0 / (ε1 + 2 * ε0) - 1) * Φ0 # Sihvola&Lindell 1988, (9) minus the incident part
     end
 
@@ -241,14 +630,14 @@ function scatteredfield2(
     if r < R
         E = SVector(-(E0 + B) * cosθ, (E0 + B) * sinθ, 0.0)
         Erot = rotate(excitation, [E]; inverse=false)[1] # rotate the E Field in relation to the excitation.dircetion
-        E_cart = convertSpherical2Cartesian(Erot, point) # convert the E field vector to spherical coorrdinates 
+        E_cart = convertSpherical2Cartesian(Erot, point) # convert the E field vector to spherical coorrdinates
 
         return E_cart
 
     end
     E = SVector(2 * (A / r^3) * cosθ, (A / r^3) * sinθ, 0.0)
     Erot = rotate(excitation, [E]; inverse=false)[1]
-    E_cart = convertSpherical2Cartesian(Erot, point) # convert the E field vector to spherical coorrdinates 
+    E_cart = convertSpherical2Cartesian(Erot, point) # convert the E field vector to spherical coorrdinates
     return E_cart
 end
 
@@ -621,13 +1010,14 @@ end
 """
     scatterCoeff(sphere::LayeredSphere{LN,LR,LC}, excitation::UniformField{FC,FT,FR}, r) where {LN,LR,LC,FC,FT,FR}
 
-Scatter coefficients according to `Sihvola and Lindell`. 
+Scatter coefficients according to `Sihvola and Lindell`.
 However, the radii of the shells are ordered from inside to outside as depicted in the documentation.
 """
 function scatterCoeff(sphere::LayeredSphere{LN,LR,LC}, excitation::UniformField{FC,FT,FR}, r) where {LN,LR,LC,FC,FT,FR}
 
     a = reverse(sphere.radii)
     n = length(a)
+
     perms = reverse(getfield.(vcat(sphere.filling, excitation.embedding), 1))
 
     T = promote_type(LR, LC, FC, FT, FR)
@@ -733,15 +1123,16 @@ end
 """
     scatterCoeff(sphere::LayeredSpherePEC{LN,LD,LR,LC}, excitation::UniformField{FC,FT,FR}, r) where {LN,LD,LR,LC,FC,FT,FR}
 
-Scatter coefficients according to `Sihvola and Lindell`. 
+Scatter coefficients according to `Sihvola and Lindell`.
 However, the radii of the shells are ordered from inside to outside as depicted in the documentation.
 """
 function scatterCoeff(sphere::LayeredSpherePEC{LN,LD,LR,LC}, excitation::UniformField{FC,FT,FR}, r) where {LN,LD,LR,LC,FC,FT,FR}
 
     a = reverse(sphere.radii)
+
     n = length(a) - 1
     perms = reverse(getfield.(vcat(sphere.filling, excitation.embedding), 1))
-
+    @show perms
     T = promote_type(LR, LC, FC, FT, FR)
 
     Bk = zeros(SMatrix{2,2,T}, n)

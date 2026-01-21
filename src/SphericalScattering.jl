@@ -1,14 +1,14 @@
 module SphericalScattering
 
 """
-    μ0 = 4pi * 1e-7 
+    μ0 = 4pi * 1e-7
 
 Free space permeability.
 """
 const μ0 = 4pi * 1e-7        # default permeability
 
 """
-    ε0 = 8.8541878176e-12 
+    ε0 = 8.8541878176e-12
 
 Free space permittivity.
 """
@@ -43,7 +43,7 @@ export HertzianDipole, FitzgeraldDipole
 export planeWave
 export SphericalMode, SphericalModeTE, SphericalModeTM
 export PECSphere, DielectricSphere, LayeredSphere, LayeredSpherePEC
-export DielectricSphereThinImpedanceLayer, MultiDielectricSphereThinImpedanceLayer
+export DielectricSphereThinImpedanceLayer, MultiDielectricSphereThinImpedanceLayer, DoubleShellWallsphere
 export field, scatteredfield
 export rcs
 export sphericalGridPoints, phiCutPoints, thetaCutPoints

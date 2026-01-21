@@ -30,7 +30,7 @@ end
 
 """
     DielectricSphere(
-        radius      = error("missing argument `radius`"), 
+        radius      = error("missing argument `radius`"),
         filling     = error("missing argument `filling`")
     )
 
@@ -68,7 +68,7 @@ Constructor for the dielectric sphere with a thin impedance layer.
 For this model, it is assumed that the displacement field is only radial
 direction in the layer, which requires a small thickness and low conductivity.
 For details, see for example T. B. Jones, Ed., “Models for layered spherical particles,”
-in Electromechanics of Particles, Cambridge: Cambridge University Press, 1995, 
+in Electromechanics of Particles, Cambridge: Cambridge University Press, 1995,
 pp. 227–235. doi: 10.1017/CBO9780511574498.012.
 """
 DielectricSphereThinImpedanceLayer(;
@@ -85,8 +85,8 @@ struct PECSphere{R} <: Sphere
 end
 
 """
-    PECSphere( 
-        radius = error("missing argument `radius`"), 
+    PECSphere(
+        radius = error("missing argument `radius`"),
     )
 
 Constructor for the PEC sphere.
@@ -107,8 +107,8 @@ function MultiDielectricSphereThinImpedanceLayer(r::R1, d::R2, thinlayers::Mediu
     MultiDielectricSphereThinImpedanceLayer(R(r), R(d), Medium{C}(thinlayers), Medium{C}(filling))
 end
 """
-    MultiDielectricSphereThinImpedanceLayer( 
-        radii   = error("Missing argument `radii`"), 
+    MultiDielectricSphereThinImpedanceLayer(
+        radii   = error("Missing argument `radii`"),
         filling = error("`missing argument `filling`")
         thinlayers = error("`missing argument `thinlayers`")
         thicknesses = error("`missing argument `thicknesses`")
@@ -123,6 +123,36 @@ MultiDielectricSphereThinImpedanceLayer(;
     thicknesses=error("`missing argument `thicknesses`"),
 ) = MultiDielectricSphereThinImpedanceLayer(radii, thicknesses, thinlayers, filling)
 
+struct DoubleShellWallsphere{N,R,C,W} <: Sphere
+    radii::SVector{W,R}
+    thicknesses::SVector{N,R}
+    thinlayers::SVector{N,Medium{C}}
+    filling::SVector{W,Medium{C}}
+end
+#function DoubleShellWallsphere(r::R1, d::R2, thinlayers::Medium{C1}, filling::Medium{C2}) where {R1,R2,C1,C2}
+
+#    R = promote_type(R1, R2)
+#   C = promote_type(C1, C2)
+
+#    DoubleShellWallsphere(R(r), R(d), Medium{C}(thinlayers), Medium{C}(filling))
+#end
+
+"""
+    DoubleShellWallsphere(
+        radii   = error("Missing argument `radii`"),
+        filling = error("`missing argument `filling`")
+        thinlayers = error("`missing argument `thinlayers`")
+        thicknesses = error("`missing argument `thicknesses`")
+    )
+
+Constructor for the layered dielectric sphere.
+"""
+DoubleShellWallsphere(;
+    radii=error("Missing argument `radii`"),
+    filling=error("`missing argument `filling`"),
+    thinlayers=error("`missing argument `thinlayers`"),
+    thicknesses=error("`missing argument `thicknesses`"),
+) = DoubleShellWallsphere(radii, thicknesses, thinlayers, filling)
 
 struct LayeredSphere{N,R,C} <: Sphere
     radii::SVector{N,R}
@@ -130,8 +160,8 @@ struct LayeredSphere{N,R,C} <: Sphere
 end
 
 """
-    LayeredSphere( 
-        radii   = error("Missing argument `radii`"), 
+    LayeredSphere(
+        radii   = error("Missing argument `radii`"),
         filling = error("`missing argument `filling`")
     )
 
@@ -158,8 +188,8 @@ struct LayeredSpherePEC{N,D,R,C} <: Sphere
 end
 
 """
-    LayeredSpherePEC( 
-        radii   = error("Missing argument `radii`"), 
+    LayeredSpherePEC(
+        radii   = error("Missing argument `radii`"),
         filling = error("Missing argument `filling`")
     )
 
@@ -188,7 +218,7 @@ function numlayers(sp::Sphere)
     return 2
 end
 
-function numlayers(sp::Union{LayeredSphere,LayeredSpherePEC,MultiDielectricSphereThinImpedanceLayer})
+function numlayers(sp::Union{LayeredSphere,LayeredSpherePEC,MultiDielectricSphereThinImpedanceLayer,DoubleShellWallsphere})
     return length(sp.radii) + 1
 end
 
@@ -197,7 +227,7 @@ end
 """
     layer(sp::Sphere, r)
 
-Returns the index of the layer, `r` is located, where `1` denotes the inner most layer. 
+Returns the index of the layer, `r` is located, where `1` denotes the inner most layer.
 """
 function layer(sp::Sphere, r)
     # Using Jin's numbering from the multi-layered cartesian
@@ -216,9 +246,9 @@ end
 """
     layer(sp::LayeredSphere, r)
 
-Returns the index of the layer, `r` is located, where `1` denotes the inner most layer. 
+Returns the index of the layer, `r` is located, where `1` denotes the inner most layer.
 """
-function layer(sp::Union{LayeredSphere,LayeredSpherePEC,MultiDielectricSphereThinImpedanceLayer}, r)
+function layer(sp::Union{LayeredSphere,LayeredSpherePEC,MultiDielectricSphereThinImpedanceLayer,DoubleShellWallsphere}, r)
     # Using Jin's numbering from the multi-layered cartesian
     # in anticipation. For PEC and dielectric sphere;
     # 1 = interior, 2 = exterior
