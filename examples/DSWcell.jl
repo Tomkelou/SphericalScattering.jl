@@ -65,38 +65,43 @@ ex = UniformField(; amplitude=1.0, direction=SVector(1.0, 0.0, 0.0), embedding=e
 
 ##
 # evaluation points
-mesh = meshsphere(12.0, 0.15 * 12.0) # Kugel mit Radius 3, Dreieckkantenlänge 0.6
-mesh = meshsphere(3.5, 0.6)
-#mesh = meshsphere(7.6,0.15*7.6)
-#mesh = meshsphere(8.6,0.15*7.6)
-basis = lagrangecxd0(mesh) # konstante Funktionen auf den einzelnen Dreiecken
-pts = basis.pos # Mittelpunkt der Dreicke
-# nucleus, cytopls, pcm
-radiendsw = SVector(radien[2], radien[4], radien[5])
-spdsw = DoubleShellWallsphere(;
-    radii=radiendsw,
-    thicknesses=thickness,
-    thinlayers=SVector(mediumthinlayer1, mediumthinlayer2),
-    filling=SVector(filling1, filling2, fillingpcm),
-)
+a = [12.0, 8.6, 7.6, 3.5]
+for (index, value) in enumerate(a)
+    mesh = meshsphere(value, 0.15 * value) # Kugel mit Radius 3, Dreieckkantenlänge 0.6
+    #mesh = meshsphere(3.5, 0.6)
+    #mesh = meshsphere(7.6,0.15*7.6)
+    #mesh = meshsphere(8.6,0.15*7.6)
+    basis = lagrangecxd0(mesh) # konstante Funktionen auf den einzelnen Dreiecken
+    pts = basis.pos # Mittelpunkt der Dreicke
+    # nucleus, cytopls, pcm
+    radiendsw = SVector(radien[2], radien[4], radien[5])
+    spdsw = DoubleShellWallsphere(;
+        radii=radiendsw,
+        thicknesses=thickness,
+        thinlayers=SVector(mediumthinlayer1, mediumthinlayer2),
+        filling=SVector(filling1, filling2, fillingpcm),
+    )
 
-sp3l = LayeredSphere(; radii=radien, filling=SVector(filling1, mediumthinlayer1, filling2, mediumthinlayer2, fillingpcm))
-Pot = real.(scatteredfield(spdsw, ex, ScalarPotential(pts)))
+    sp3l = LayeredSphere(; radii=radien, filling=SVector(filling1, mediumthinlayer1, filling2, mediumthinlayer2, fillingpcm))
+    Pot = real.(scatteredfield(spdsw, ex, ScalarPotential(pts)))
 
-Potm = real.(scatteredfield(sp3l, ex, ScalarPotential(pts)))
-plotresults(mesh, Potm, "pot")
-plotresults(mesh, Pot, "pot")
+    Potm = real.(scatteredfield(sp3l, ex, ScalarPotential(pts)))
+    #plotresults(mesh, Potm, "pot")
+    #plotresults(mesh, Pot, "pot")
 
-if round.(Pot, digits=1) == round.(Potm, digits=1)
-    println("true")
-else
-    println("false")
+    if round.(Pot, digits=1) == round.(Potm, digits=1)
+        println("true")
+    else
+        println("false")
+    end
+
+
+    #errorn = norm(Pot - Potm) / norm(Potm)
+    errord = norm(Pot - Potm) / norm(Potm)
+    errorn = maximum(-Pot .+ Potm)
+    errorabs = maximum(abs.(Potm .- Pot))
+    @show value, errord
+    #
 end
-
-
-#errorn = norm(Pot - Potm) / norm(Potm)
-errorn = maximum(-Pot .+ Potm)
-errorn = maximum(abs.(Potm .- Pot))
-#
-unipot = real.(field(ex, ScalarPotential(pts))) .- Pot
-plotresults(mesh, unipot, "pot")
+#unipot = real.(field(ex, ScalarPotential(pts))) .- Pot
+#plotresults(mesh, unipot, "pot")

@@ -52,7 +52,7 @@ function scatteredfield(
     coeff = zeros(Tcoeff, numcoeff)
 
     scattercoeff!(sphere, excitation, coeff)
-    @show(length(coeff), numcoeff, coeff[1], coeff[2], coeff[3], coeff[4])
+    #@show(length(coeff), numcoeff, coeff[1], coeff[2], coeff[3], coeff[4])
     if currentlayer == 1
         # inner sphere
         ϕinner = coeff[numcoeff] * r * cosθ + E0 * r * cosθ
@@ -130,7 +130,7 @@ function scatteredfield(
     coeff = zeros(Tcoeff, numcoeff)
 
     scattercoeff!(sphere, excitation, coeff)
-    @show(length(coeff), numcoeff, coeff[1], coeff[2], coeff[3], coeff[4], coeff[5], coeff[6])
+    #@show(length(coeff), numcoeff, coeff[1], coeff[2], coeff[3], coeff[4], coeff[5], coeff[6])
     if currentlayer == 1
         # inner sphere
 
@@ -455,30 +455,31 @@ function scattercoeff!(sp::DoubleShellWallsphere, ex::UniformField, coeff)
                 )
             )
 
-        coeff[6] =
+        coeff[6] = -(
             (27 * cm2 * cm3 * E0 * e1 * e2^2 * e3 * R1^3 * R2^4 * R3) / (
                 3 *
                 cm3 *
                 e4 *
                 R2^3 *
                 (
-                    (
+                    3 * cm2 * e2 * (2 * e1 + e2) * e3 * R1^3 * R2 +
+                    2 * e2 * ((2 * e1 + e2) * R1^3 + (e1 - e2) * R2^3) * (-cm2 * e3 * R2 + e2 * (e3 + cm2 * R2))
+                ) *
+                R3 +
+                2 *
+                (
+                    R2^3 * (
                         3 * cm2 * e2 * (2 * e1 + e2) * e3 * R1^3 * R2 +
                         2 * e2 * ((2 * e1 + e2) * R1^3 + (e1 - e2) * R2^3) * (-cm2 * e3 * R2 + e2 * (e3 + cm2 * R2))
-                    ) * R3 +
-                    2 * (
-                        R2^3 * (
-                            3 * cm2 * e2 * (2 * e1 + e2) * e3 * R1^3 * R2 +
-                            2 * e2 * ((2 * e1 + e2) * R1^3 + (e1 - e2) * R2^3) * (-cm2 * e3 * R2 + e2 * (e3 + cm2 * R2))
-                        ) +
-                        (
-                            -3 * cm2 * e2 * (2 * e1 + e2) * e3 * R1^3 * R2 +
-                            e2 * (-2 * e2 * e3 + cm2 * (e2 + 2 * e3) * R2) * ((2 * e1 + e2) * R1^3 + (e1 - e2) * R2^3)
-                        ) * R3^3
-                    )
+                    ) +
+                    (
+                        -3 * cm2 * e2 * (2 * e1 + e2) * e3 * R1^3 * R2 +
+                        e2 * (-2 * e2 * e3 + cm2 * (e2 + 2 * e3) * R2) * ((2 * e1 + e2) * R1^3 + (e1 - e2) * R2^3)
+                    ) * R3^3
                 ) *
                 (-cm3 * e4 * R3 + e3 * (e4 + cm3 * R3))
             )
+        )
 
 
 
