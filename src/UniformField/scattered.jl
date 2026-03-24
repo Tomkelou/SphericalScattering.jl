@@ -52,7 +52,7 @@ function scatteredfield(
     coeff = zeros(Tcoeff, numcoeff)
 
     scattercoeff!(sphere, excitation, coeff)
-
+    @show(length(coeff), numcoeff, coeff[1], coeff[2], coeff[3], coeff[4])
     if currentlayer == 1
         # inner sphere
         ϕinner = coeff[numcoeff] * r * cosθ + E0 * r * cosθ
@@ -121,8 +121,6 @@ function scatteredfield(
     cosθ = dot(excitation.direction, point) / r
     numberoflayers = numlayers(sphere)
     currentlayer = layer(sphere, r)
-    @show numberoflayers
-    @show currentlayer
 
     numcoeff = 2 * (numberoflayers - 1)
 
@@ -132,7 +130,7 @@ function scatteredfield(
     coeff = zeros(Tcoeff, numcoeff)
 
     scattercoeff!(sphere, excitation, coeff)
-
+    @show(length(coeff), numcoeff, coeff[1], coeff[2], coeff[3], coeff[4], coeff[5], coeff[6])
     if currentlayer == 1
         # inner sphere
 
@@ -163,11 +161,12 @@ function scattercoeff!(sp::DoubleShellWallsphere, ex::UniformField, coeff)
         R1 = sp.radii[3]
         R2 = sp.radii[2]
         R3 = sp.radii[1]
-        cm3 = sp.thinlayers[2].ε / sp.thicknesses[2]
-        cm2 = sp.thinlayers[1].ε / sp.thicknesses[1]
+        cm2 = sp.thinlayers[2].ε / sp.thicknesses[2]
+        cm3 = sp.thinlayers[1].ε / sp.thicknesses[1]
         d3 = sp.thicknesses[2]
         d2 = sp.thicknesses[1]
-
+        #@show e1, e2, sp.thinlayers[1].ε, e3, sp.thinlayers[2].ε, e4
+        #@show sp.thicknesses[1], sp.thicknesses[2]
         E0 = ex.amplitude
         den =
             2 *
@@ -1017,9 +1016,9 @@ function scatterCoeff(sphere::LayeredSphere{LN,LR,LC}, excitation::UniformField{
 
     a = reverse(sphere.radii)
     n = length(a)
-
+    #@show a
     perms = reverse(getfield.(vcat(sphere.filling, excitation.embedding), 1))
-
+    #@show perms
     T = promote_type(LR, LC, FC, FT, FR)
 
     Bk = zeros(SMatrix{2,2,T}, n)
