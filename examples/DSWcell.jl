@@ -4,7 +4,7 @@ using BEAST
 using LinearAlgebra
 using CompScienceMeshes
 using PlotlyJS
-include(joinpath("/home/vq2379/Code_Masterarbeit/BEMspheres", "helper.jl"))
+#include(joinpath("/home/vq2379/Code_Masterarbeit/BEMspheres", "helper.jl"))
 
 ##
 function plotresults(mesh::Mesh, field, type)
@@ -22,7 +22,7 @@ function plotresults(mesh::Mesh, field, type)
             ),
         )
     elseif type in (1, 2, 3)
-        plot(patch(mesh, real.(getindex.(FF, type))))
+        plot(patch(mesh, real.(getindex.(field, type))))
     else
         plot(patch(mesh, field))
     end
@@ -61,7 +61,7 @@ mediumthinlayer2 = Medium((-σm2 / w)im, 1 + 0im)
 thickness = SVector(dnuc, dcell)
 
 # incident field
-ex = UniformField(; amplitude=1.0, direction=SVector(1.0, 0.0, 0.0), embedding=embedding)
+ex = UniformField(; amplitude=1.0, direction=SVector(0.0, 0.0, 1.0), embedding=embedding)
 
 ##
 # evaluation points
@@ -105,3 +105,25 @@ for (index, value) in enumerate(a)
 end
 #unipot = real.(field(ex, ScalarPotential(pts))) .- Pot
 #plotresults(mesh, unipot, "pot")
+##
+value = 13.0
+mesh = meshsphere(value, 0.15 * value)
+basis = lagrangecxd0(mesh) # konstante Funktionen auf den einzelnen Dreiecken
+pts = basis.pos
+radiendsw = SVector(radien[2], radien[4], radien[5])
+spdsw = DoubleShellWallsphere(;
+    radii=radiendsw,
+    thicknesses=thickness,
+    thinlayers=SVector(mediumthinlayer1, mediumthinlayer2),
+    filling=SVector(filling1, filling2, fillingpcm),
+)
+sp3l = LayeredSphere(; radii=radien, filling=SVector(filling1, mediumthinlayer1, filling2, mediumthinlayer2, fillingpcm))
+FFw = scatteredfield(spdsw, ex, ElectricField(pts))
+
+FFlw = real.(scatteredfield(sp3l, ex, ElectricField(pts)))
+plot(patch(mesh, norm.(FFw)))
+plot(patch(mesh, norm.(FFlw)))
+plotresults(mesh, FFw, 3)
+plotresults(mesh, FFlw, 1)
+
+errord = norm(norm(FFw) - norm(FFlw)) / norm(FFlw)

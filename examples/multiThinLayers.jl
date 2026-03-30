@@ -31,7 +31,8 @@ end
 
 # evaluation points
 mesh = meshsphere(3.0, 0.6) # Kugel mit Radius 3, Dreieckkantenlänge 0.6
-mesh = meshsphere(1.5, 0.4)
+r = 1.000001
+mesh = meshsphere(r, 0.2 * r)
 #mesh = meshsphere(0.5, 0.05)
 basis = lagrangecxd0(mesh) # konstante Funktionen auf den einzelnen Dreiecken
 pts = basis.pos # Mittelpunkt der Dreicke

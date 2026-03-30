@@ -1,7 +1,7 @@
 using SphericalScattering
 using LinearAlgebra
 using CompScienceMeshes
-using PlotlyJS
+#using PlotlyJS
 using StaticArrays
 using BEAST
   
@@ -9,7 +9,8 @@ mesh = meshsphere(3.0, 0.6) # Kugel mit Radius 3, Dreieckkantenlänge 0.6
 
 basis = lagrangecxd0(mesh) # konstante Funktionen auf den einzelnen Dreiecken
 pts = basis.pos # Mittelpunkt der Dreicke
-ex = UniformField(; amplitude=1.0,direction=SVector(0.0, 1.0, 0.0)) # incident field, das einfallende Feld
+medium = Medium(1.0, 1.0)
+ex = UniformField(; amplitude=1.0,direction=SVector(0.0, 1.0, 0.0),embedding=medium) # incident field, das einfallende Feld
 medium = Medium(1.0, 1.0) # Medium der Kugel
 sp = DielectricSphere(1.0, medium) # Dielektrische Kugel mit einem Radius von 1
 FF = scatteredfield(sp, ex, ElectricField(pts)) # berechne das Feld der Kugel 
