@@ -54,17 +54,20 @@ function scatteredfield(
     scattercoeff!(sphere, excitation, coeff)
     #@show(length(coeff), numcoeff, coeff[1], coeff[2], coeff[3], coeff[4])
     if currentlayer == 1
+        println("nucleus")
         # inner sphere
         ϕinner = coeff[numcoeff] * r * cosθ + E0 * r * cosθ
         return ϕinner
     elseif currentlayer == numberoflayers
+        println("suspension")
         # outside
         ϕout = (coeff[1] / r^2) * cosθ
         return ϕout
     else
+        println("cytoplasm")
         n = numberoflayers - currentlayer
         i = Int(0.5 * n * (n + 1))
-        ϕn = (coeff[i + 1] * r + coeff[i + 2] / r^2) * cosθ + E0 * r * cosθ
+        ϕn = (coeff[2] * r + coeff[3] / r^2) * cosθ + E0 * r * cosθ
         return ϕn
     end
 
@@ -147,6 +150,49 @@ function scatteredfield(
         ϕn = (coeff[i + 1] * r + coeff[i + 2] / r^2) * cosθ + E0 * r * cosθ
         return ϕn
     end
+
+end
+
+function scatteredfield(
+    sphere::DoubleShellWallsphere, excitation::UniformField, point, quantity::ElectricField; parameter::Parameter=Parameter()
+)
+
+    ### #
+    #E0 = excitation.amplitude
+    #R = sphere.radius
+    r = norm(point)
+    numberoflayers = numlayers(sphere)
+    currentlayer = layer(sphere, r)
+    numcoeff = 2 * (numberoflayers - 1)
+
+    Tcoeff = promote_type(typeof(excitation.amplitude), ComplexF64)
+    coeff = zeros(Tcoeff, numcoeff)
+
+    scattercoeff!(sphere, excitation, coeff)
+
+
+    # point and excitation.direction are given in cartesian coordinates
+    cosθ = dot(excitation.direction, point) / r
+    #sinθ = sqrt(1 - cosθ^2)
+    sinθ = norm(cross(excitation.direction, point)) / r
+
+    # convert point to Spherical coordinates
+
+    point = cart2sph(point)
+
+    if currentlayer != numberoflayers
+        error("inside the cell there is no electrical field defined") # convert the E field vector to spherical coorrdinates
+
+    end
+    E = SVector(2 * (coeff[1] / r^3) * cosθ, (coeff[1] / r^3) * sinθ, 0.0)
+
+    Erot = rotate(excitation, [E]; inverse=false)[1]
+    Erot = rotate(excitation, [E]; inverse=true)[1]
+    #E_cart = convertSpherical2Cartesian(Erot, point)
+    E_cart = convertSpherical2Cartesian(Erot, point)
+    E = convertSpherical2Cartesian(E, point)
+    return E
+    ####
 
 end
 

@@ -31,7 +31,7 @@ export Excitation
 export PlaneWave
 export UniformField
 export ElectricRingCurrent, MagneticRingCurrent
-export FarField, ElectricField, MagneticField
+export FarField, ElectricField, MagneticField, Field
 export DisplacementField
 export ScalarPotential, ScalarPotentialJump
 export Medium, Parameter
