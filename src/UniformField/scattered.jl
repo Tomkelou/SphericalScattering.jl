@@ -45,7 +45,7 @@ function scatteredfield(
 
 
     numcoeff = 2 * (numberoflayers - 1)
-
+    println("du bist noch in SphericaScattering")
     # allocate coefficient array with a complex element type to avoid
     # inexact conversion when media parameters are complex
     Tcoeff = promote_type(typeof(excitation.amplitude), ComplexF64)
@@ -54,17 +54,17 @@ function scatteredfield(
     scattercoeff!(sphere, excitation, coeff)
     #@show(length(coeff), numcoeff, coeff[1], coeff[2], coeff[3], coeff[4])
     if currentlayer == 1
-        println("nucleus")
+        #println("nucleus")
         # inner sphere
         ϕinner = coeff[numcoeff] * r * cosθ + E0 * r * cosθ
         return ϕinner
     elseif currentlayer == numberoflayers
-        println("suspension")
+        #println("suspension")
         # outside
         ϕout = (coeff[1] / r^2) * cosθ
         return ϕout
     else
-        println("cytoplasm")
+        #println("cytoplasm")
         n = numberoflayers - currentlayer
         i = Int(0.5 * n * (n + 1))
         ϕn = (coeff[2] * r + coeff[3] / r^2) * cosθ + E0 * r * cosθ
@@ -72,6 +72,63 @@ function scatteredfield(
     end
 
 end
+
+
+function scatteredfield(
+    sphere::MultiDielectricSphereThinImpedanceLayer,
+    excitation::UniformField,
+    point,
+    quantity::ElectricField;
+    parameter::Parameter=Parameter(),
+)
+    E0 = excitation.amplitude
+
+    r = norm(point)
+
+    cosθ = dot(excitation.direction, point) / r
+    numberoflayers = numlayers(sphere)
+    currentlayer = layer(sphere, r)
+
+
+    numcoeff = 2 * (numberoflayers - 1)
+    cosθ = dot(excitation.direction, point) / r
+    #sinθ = sqrt(1 - cosθ^2)
+    sinθ = norm(cross(excitation.direction, point)) / r
+    point = cart2sph(point)
+    # allocate coefficient array with a complex element type to avoid
+    # inexact conversion when media parameters are complex
+    Tcoeff = promote_type(typeof(excitation.amplitude), ComplexF64)
+    coeff = zeros(Tcoeff, numcoeff)
+
+    scattercoeff!(sphere, excitation, coeff)
+    #@show(length(coeff), numcoeff, coeff[1], coeff[2], coeff[3], coeff[4])
+    if currentlayer == 1
+        #println("nucleus")
+        # inner sphere
+        ϕinner = coeff[numcoeff] * r * cosθ + E0 * r * cosθ
+
+        E = SVector(-(E0 + coeff[numcoeff]) * cosθ, (E0 + coeff[numcoeff]) * sinθ, 0.0)
+        Erot = rotate(excitation, [E]; inverse=false)[1] # rotate the E Field in relation to the excitation.dircetion
+        E_cart = convertSpherical2Cartesian(Erot, point) # convert the E field vector to spherical coorrdinates
+        return E_cart
+    elseif currentlayer == numberoflayers
+        #println("suspension")
+        # outside
+        ϕout = (coeff[1] / r^2) * cosθ
+        error("this calculation does not exist")
+        return ϕout
+    else
+        #println("cytoplasm")
+        n = numberoflayers - currentlayer
+        i = Int(0.5 * n * (n + 1))
+        ϕn = (coeff[2] * r + coeff[3] / r^2) * cosθ + E0 * r * cosθ
+        error("this calculation does not exist")
+        return ϕn
+    end
+
+end
+
+
 function scattercoeff!(sp::MultiDielectricSphereThinImpedanceLayer, ex::UniformField, coeff)
     if length(coeff) == 4
         e1 = ex.embedding.ε
@@ -89,6 +146,7 @@ function scattercoeff!(sp::MultiDielectricSphereThinImpedanceLayer, ex::UniformF
             2 * cm2 * (e2 - e3) * (2 * e1 * e2 - cm1 * e1 * R1 + cm1 * e2 * R1) * R2^4
         )
 
+
         coeff[1] =
             (
                 E0 *
@@ -102,8 +160,11 @@ function scattercoeff!(sp::MultiDielectricSphereThinImpedanceLayer, ex::UniformF
             ) / Nenner
         #coeff[2] = -(E0 * R1^3 * (cm1 * R1 + 2 * ε1 * (1 - ε1 + cm1 * R1)) * (cm2 * ε3 * R2 + 2 * ε2 * (ε3 + cm2 * R2))) / Nenner
         coeff[2] = -((3 * cm1 * E0 * e1 * R1^4 * (cm2 * e3 * R2 + 2 * e2 * (e3 + cm2 * R2))) / Nenner)
+
         coeff[3] = -(3 * cm1 * E0 * e1 * R1^4 * R2^3 * (e2 * e3 + cm2 * (e2 - e3) * R2)) / Nenner
-        coeff[4] - (9 * cm1 * cm2 * E0 * e1 * e2 * R1^4 * R2) / Nenner
+
+        coeff[4] = -(9 * cm1 * cm2 * E0 * e1 * e2 * R1^4 * R2) / Nenner
+
 
     end
 
