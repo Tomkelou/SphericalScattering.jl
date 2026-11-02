@@ -129,13 +129,6 @@ struct DoubleShellWallsphere{N,R,C,W} <: Sphere
     thinlayers::SVector{N,Medium{C}}
     filling::SVector{W,Medium{C}}
 end
-#function DoubleShellWallsphere(r::R1, d::R2, thinlayers::Medium{C1}, filling::Medium{C2}) where {R1,R2,C1,C2}
-
-#    R = promote_type(R1, R2)
-#   C = promote_type(C1, C2)
-
-#    DoubleShellWallsphere(R(r), R(d), Medium{C}(thinlayers), Medium{C}(filling))
-#end
 
 """
     DoubleShellWallsphere(
@@ -153,6 +146,34 @@ DoubleShellWallsphere(;
     thinlayers=error("`missing argument `thinlayers`"),
     thicknesses=error("`missing argument `thicknesses`"),
 ) = DoubleShellWallsphere(radii, thicknesses, thinlayers, filling)
+
+struct SingleShellWallsphere{N,R,C,W} <: Sphere
+    radii::SVector{W,R}
+    thickness::SVector{N,R}
+    thinlayer::SVector{N,Medium{C}}
+    filling::SVector{W,Medium{C}}
+end
+
+"""
+    SingleShellWallsphere(
+        radii   = error("Missing argument `radii`"),
+        filling = error("`missing argument `filling`")
+        thinlayers = error("`missing argument `thinlayer`")
+        thickness = error("`missing argument `thicknes`")
+    )
+
+Constructor for the layered dielectric sphere.
+"""
+SingleShellWallsphere(;
+    radii=error("Missing argument `radii`"),
+    filling=error("`missing argument `filling`"),
+    thinlayer=error("`missing argument `thinlayer`"),
+    thickness=error("`missing argument `thicknes`"),
+) = SingleShellWallsphere(radii, thickness, thinlayer, filling)
+
+
+
+
 
 struct LayeredSphere{N,R,C} <: Sphere
     radii::SVector{N,R}
@@ -218,7 +239,7 @@ function numlayers(sp::Sphere)
     return 2
 end
 
-function numlayers(sp::Union{LayeredSphere,LayeredSpherePEC,MultiDielectricSphereThinImpedanceLayer,DoubleShellWallsphere})
+function numlayers(sp::Union{LayeredSphere,LayeredSpherePEC,MultiDielectricSphereThinImpedanceLayer,DoubleShellWallsphere,SingleShellWallsphere})
     return length(sp.radii) + 1
 end
 
@@ -248,7 +269,7 @@ end
 
 Returns the index of the layer, `r` is located, where `1` denotes the inner most layer.
 """
-function layer(sp::Union{LayeredSphere,LayeredSpherePEC,MultiDielectricSphereThinImpedanceLayer,DoubleShellWallsphere}, r)
+function layer(sp::Union{LayeredSphere,LayeredSpherePEC,MultiDielectricSphereThinImpedanceLayer,DoubleShellWallsphere,SingleShellWallsphere}, r)
     # Using Jin's numbering from the multi-layered cartesian
     # in anticipation. For PEC and dielectric sphere;
     # 1 = interior, 2 = exterior
@@ -257,7 +278,7 @@ function layer(sp::Union{LayeredSphere,LayeredSpherePEC,MultiDielectricSphereThi
 
     N = numlayers(sp)
 
-    for i in 1:(N - 1)
+    for i in 1:(N-1)
         if r < sp.radii[i]
             return i # Convention: Boundary belongs to outer layer
         end
@@ -358,7 +379,7 @@ function medium(sp::LayeredSpherePEC, ex::Excitation, r)
         Z = promote_type(typeof(sp.filling[end].ε), typeof(sp.filling[end].μ), typeof(ex.embedding.ε), typeof(ex.embedding.μ))(0.0)
         return Medium(Z, Z)
     else
-        return sp.filling[layer(sp, r) - 1]
+        return sp.filling[layer(sp, r)-1]
     end
 end
 

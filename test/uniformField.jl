@@ -208,6 +208,202 @@ end
 
 
         @test norm(ε∇Φsca_ana_app(points_cartNF * 2.0) - ex.embedding.ε * Esca(points_cartNF * 2.0)) /
-              abs(ex.embedding.ε * norm(Esca(points_cartNF * 2.0))) < 0.007
+            abs(ex.embedding.ε * norm(Esca(points_cartNF * 2.0))) < 0.007
+    end
+
+    @testset "Double layered sphere with thin impedance boundary at the boundary of the inner sphere and a dielectric boundary on the outer sphere" begin
+        # quantities: length in µm, conductivity in S/µm.
+        εvacuum = SphericalScattering.ε0 * 1e-6
+        μ = SphericalScattering.μ0 * 1e-6
+
+        frequency = 1e3
+        ω = 2π * frequency
+        amplitude = 1e-6
+
+        interfaceRadius = 8.0153
+        outerRadius = interfaceRadius + 3.6
+        interfaceThickness = 7e-3
+
+        # effective complex permittivities of the different media
+        exteriorMedium = Medium(
+            1.0 * εvacuum - im * 1.2e-6 / ω, μ
+        )
+        coreMedium = Medium(
+            60.0 * εvacuum - im * 0.48e-6 / ω, μ
+        )
+        shellMedium = Medium(
+            20.0 * εvacuum - im * 0.01e-6 / ω, μ
+        )
+        interfaceMedium = Medium(
+            5.8 * εvacuum - im * 8.7e-12 / ω, μ
+        )
+
+        excitation = UniformField(;
+            amplitude=amplitude,
+            direction=normalize(SVector(1.0, 2.0, 3.0)),
+            embedding=exteriorMedium,
+        )
+
+        # Näherungsmodell: dünne Schicht als Impedanzrandbedingung.
+        impedanceSphere = SingleShellWallsphere(;
+            radii=SVector(interfaceRadius, outerRadius),
+            thickness=SVector(interfaceThickness),
+            thinlayer=SVector(interfaceMedium),
+            filling=SVector(coreMedium, shellMedium),
+        )
+
+        # Referenzmodell: dünne Schicht mit endlicher Dicke.
+        dielectricSphere = LayeredSphere(;
+            radii=SVector(
+                interfaceRadius - interfaceThickness,
+                interfaceRadius,
+                outerRadius,
+            ),
+            filling=SVector(
+                coreMedium,
+                interfaceMedium,
+                shellMedium,
+            ),
+        )
+
+        directions = [
+            SVector(sin(θ) * cos(φ), sin(θ) * sin(φ), cos(θ))
+            for θ in range(0.0, π; length=9)
+            for φ in range(0.0, 2π; length=17)[1:(end-1)]
+        ]
+
+        pointsAtRadius(radius) = radius .* directions
+
+        relativeError(values, reference) =
+            norm(values - reference) / norm(reference)
+
+        scatteredPotentialImpedance(points) =
+            scatteredfield(
+                impedanceSphere, excitation, ScalarPotential(points)
+            )
+
+        scatteredPotentialDielectric(points) =
+            scatteredfield(
+                dielectricSphere, excitation, ScalarPotential(points)
+            )
+
+        scatteredFieldImpedance(points) =
+            scatteredfield(
+                impedanceSphere, excitation, ElectricField(points)
+            )
+
+        scatteredFieldDielectric(points) =
+            scatteredfield(
+                dielectricSphere, excitation, ElectricField(points)
+            )
+        totalPotentialImpedance(points) =
+            field(impedanceSphere, excitation, ScalarPotential(points))
+
+        totalPotentialDielectric(points) =
+            field(dielectricSphere, excitation, ScalarPotential(points))
+
+        totalFieldImpedance(points) =
+            field(impedanceSphere, excitation, ElectricField(points))
+
+        totalFieldDielectric(points) =
+            field(dielectricSphere, excitation, ElectricField(points))
+
+        approximationTolerance = 1e-3
+        boundaryTolerance = 1e-3
+
+
+        # Vergleich in allen drei homogenen Bereichen.
+        for (region, radius, tol) in (
+            ("Core", 5.0, 1e-4),
+            ("Shell", 9.5, 1e-3),
+            ("Exterior", 15.0, 1e-4),
+        )
+            @testset "$region" begin
+                points = pointsAtRadius(radius)
+
+                @test relativeError(
+                    scatteredPotentialImpedance(points),
+                    scatteredPotentialDielectric(points),
+                ) < tol
+
+
+                @test relativeError(
+                    scatteredFieldImpedance(points),
+                    scatteredFieldDielectric(points),
+                ) < tol
+
+            end
+        end
+
+        @testset "Thin impedance boundary" begin
+            #
+
+            offset = 1e-7 * interfaceRadius
+
+
+            pointsInner = pointsAtRadius(interfaceRadius - offset)
+            pointsOuter = pointsAtRadius(interfaceRadius + offset)
+
+            # Im Referenzmodell liegt die innere Schichtgrenze bei R - Δ.
+            pointsReferenceInner = pointsAtRadius(
+                interfaceRadius - interfaceThickness - offset
+            )
+
+            jumpImpedance =
+                totalPotentialImpedance(pointsInner) -
+                    totalPotentialImpedance(pointsOuter)
+
+            jumpDielectric =
+                totalPotentialDielectric(pointsReferenceInner) -
+                    totalPotentialDielectric(pointsOuter)
+
+            @test relativeError(
+                jumpImpedance, jumpDielectric
+            ) < approximationTolerance
+
+            # εeff * En ist proportional zum normalen Gesamtstrom.
+            normalFluxInner = coreMedium.ε .* dot.(
+                directions, totalFieldImpedance(pointsInner)
+            )
+            normalFluxOuter = shellMedium.ε .* dot.(
+                directions, totalFieldImpedance(pointsOuter)
+            )
+
+            @test relativeError(
+                normalFluxInner, normalFluxOuter
+            ) < boundaryTolerance
+
+            # Impedanzbedingung:
+            # (εthin / Δ) * (Φinner - Φouter) = εshell * En,outer.
+            normalFluxFromJump =
+                (interfaceMedium.ε / interfaceThickness) .* jumpImpedance
+
+            @test relativeError(
+                normalFluxFromJump, normalFluxOuter
+            ) < boundaryTolerance
+        end
+
+        @testset "Outer dielectric boundary" begin
+            offset = 1e-7 * outerRadius
+
+            pointsInner = pointsAtRadius(outerRadius - offset)
+            pointsOuter = pointsAtRadius(outerRadius + offset)
+
+            @test relativeError(
+                totalPotentialImpedance(pointsInner),
+                totalPotentialImpedance(pointsOuter),
+            ) < boundaryTolerance
+
+            normalFluxInner = shellMedium.ε .* dot.(
+                directions, totalFieldImpedance(pointsInner)
+            )
+            normalFluxOuter = exteriorMedium.ε .* dot.(
+                directions, totalFieldImpedance(pointsOuter)
+            )
+
+            @test relativeError(
+                normalFluxInner, normalFluxOuter
+            ) < boundaryTolerance
+        end
     end
 end
